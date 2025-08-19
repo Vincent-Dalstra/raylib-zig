@@ -180,6 +180,11 @@ pub fn build(b: *std.Build) !void {
             .desc = "Demonstrates showing and hiding a message box",
         },
         .{
+            .name = "controls_test_suite",
+            .path = "examples/gui/controls_test_suite.zig",
+            .desc = "Implement most (all?) of the controls",
+        },
+        .{
             .name = "raymarching",
             .path = "examples/shaders/raymarching.zig",
             .desc = "Uses a raymarching in a shader to render shapes",
