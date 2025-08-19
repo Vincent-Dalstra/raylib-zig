@@ -5,19 +5,19 @@ const std = @import("std");
 const rl = @import("raylib");
 const rg = @import("raygui");
 
-// /// `rl.getColor` only accepts a `u32`. Performing `@intCast` on the return value
-// /// of `rg.getStyle` invokes checked undefined behavior from Zig when passed to
-// /// `rl.getColor`, hence the custom implementation here...
-// fn getColor(hex: i32) rl.Color {
-//     var color: rl.Color = .black;
-//     // zig fmt: off
-//     color.r = @intCast((hex >> 24) & 0xFF);
-//     color.g = @intCast((hex >> 16) & 0xFF);
-//     color.b = @intCast((hex >>  8) & 0xFF);
-//     color.a = @intCast((hex >>  0) & 0xFF);
-//     // zig fmt: on
-//     return color;
-// }
+/// `rl.getColor` only accepts a `u32`. Performing `@intCast` on the return value
+/// of `rg.getStyle` invokes checked undefined behavior from Zig when passed to
+/// `rl.getColor`, hence the custom implementation here...
+fn getColor(hex: i32) rl.Color {
+    var color: rl.Color = .black;
+    // zig fmt: off
+    color.r = @intCast((hex >> 24) & 0xFF);
+    color.g = @intCast((hex >> 16) & 0xFF);
+    color.b = @intCast((hex >>  8) & 0xFF);
+    color.a = @intCast((hex >>  0) & 0xFF);
+    // zig fmt: on
+    return color;
+}
 
 //------------------------------------------------------------------------------------
 // Program main entry point
@@ -31,6 +31,8 @@ pub fn main() !void {
 
     rl.initWindow(screenWidth, screenHeight, "raygui - controls test suite");
     defer rl.closeWindow();
+
+    rl.setExitKey(.null);
 
     // GUI controls initialization
     //----------------------------------------------------------------------------------
@@ -81,28 +83,116 @@ pub fn main() !void {
 
     var alphaValue: f32 = 0.5;
 
+    // var comboBoxActive: u32 = 1;
+    var visualStyleActive: u32 = 1;
+    var prevVisualStyleActive: u32 = 0;
+
+    var toggleGroupActive: u32 = 0;
+    var toggleSliderActive: u32 = 0;
+
+    var viewScroll: rl.Vector2 = .{ 0, 0 };
+
+    //----------------------------------------------------------------------------------
+
+    // VVV This was commented out in the c code
+    // Custom gui font loading
+    //Font font = LoadFontEx("fonts/rainyhearts16.ttf", 12, 0, 0);
+    //GuiSetFont(font);
+
+    var exitWindow: bool = false;
+    var showMessageBox: bool = false;
+
+    var textInput: [256:0]u8 = u8{0} ** 256;
+    var textInputFileName: [256:0]u8 = u8{0} ** 256;
+    var showTextInputBox: bool = false;
+
+    var alpha: f32 = 1.0;
+
+    // VVV This was commented out in the c code
+    // DEBUG: Testing how those two properties affect all controls!
+    //GuiSetStyle(DEFAULT, TEXT_PADDING, 0);
+    //GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_CENTER);
+
     //--------------------------------------------------------------------------------------
     rl.setTargetFPS(60);
 
     // Main game loop
-    while (!rl.windowShouldClose()) {
-        rl.beginDrawing();
-        defer rl.endDrawing();
+    while (!exitWindow) {
 
-        rl.clearBackground(getColor(color_int));
+        // Update
+        //----------------------------------------------------------------------------------
+        exitWindow = rl.windowShouldClose();
 
-        if (rg.button(.init(24, 24, 120, 30), "#191#Show Message"))
-            show_message_box = true;
+        if (rl.isKeyPressed(.escape))
+            showMessageBox = !showMessageBox;
 
-        if (show_message_box) {
-            const result = rg.messageBox(
-                .init(85, 70, 250, 100),
-                "#191#Message Box",
-                "Hi! This is a message",
-                "Nice;Cool",
-            );
+        if (rl.isKeyDown(.left_control) and rl.isKeyPressed(.s))
+            showTextInputBox = true;
 
-            if (result >= 0) show_message_box = false;
+        if (rl.isFileDropped()) {
+            const droppedFiles = rl.loadDroppedFiles();
+            defer rl.unloadDroppedFiles(droppedFiles);
+
+            if ((droppedFiles.count > 0) and (rl.isFileExtension(droppedFiles.paths[0], ".rgs")))
+                rg.loadStyle(droppedFiles.paths[0]);
+        }
+
+        //alpha -= 0.002;
+        if (alpha < 0) alpha = 0;
+        if (rl.isKeyPressed(.space)) alpha = 1.0;
+
+        rg.setAlpha(alpha);
+
+        //progressValue += 0.002;
+        if (rl.isKeyPressed(.left)) {
+            progressValue -= 0.1;
+        } else if (rl.isKeyPressed(.right)) {
+            progressValue += 0.0;
+        }
+        progressValue = @max(0.0, @min(progressValue, 1.0));
+
+        if (visualStyleActive != prevVisualStyleActive) {
+            rg.loadStyleDefault();
+
+            // TODO: Implement other styles  VVV
+            // switch (visualStyleActive)
+            // {
+            //     case 0: break;      // Default style
+            //     case 1: GuiLoadStyleJungle(); break;
+            //     case 2: GuiLoadStyleLavanda(); break;
+            //     case 3: GuiLoadStyleDark(); break;
+            //     case 4: GuiLoadStyleBluish(); break;
+            //     case 5: GuiLoadStyleCyber(); break;
+            //     case 6: GuiLoadStyleTerminal(); break;
+            //     case 7: GuiLoadStyleCandy(); break;
+            //     case 8: GuiLoadStyleCherry(); break;
+            //     case 9: GuiLoadStyleAshes(); break;
+            //     case 10: GuiLoadStyleEnefete(); break;
+            //     case 11: GuiLoadStyleSunny(); break;
+            //     case 12: GuiLoadStyleAmber(); break;
+            //     default: break;
+            // }
+
+            rg.setStyle(.label, .text_alignment, .text_align_left);
+
+            prevVisualStyleActive = visualStyleActive;
+        }
+
+        //----------------------------------------------------------------------------------
+        // Draw
+        //----------------------------------------------------------------------------------
+        {
+            rl.beginDrawing();
+            defer rl.endDrawing();
+
+            rl.clearBackground(getColor(rg.getStyle(.default, .background_color)));
+
+            // raygui: controls drawing
+            //----------------------------------------------------------------------------------
+            // Check all possible events that require GuiLock
+            if (dropDown000EditMode or dropDown001EditMode) rg.lock();
+
+            // First GUI column
         }
     }
 }
